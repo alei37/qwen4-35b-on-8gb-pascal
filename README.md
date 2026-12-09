@@ -14,7 +14,7 @@ and a roofline model follow.
 ## 结果
 
 decode 34–36 tok/s。夜间挂机 6 小时采样 74 次，均值 34.8，区间 28.3–36.9，没有一次失败。
-prefill 在 2200 token 的 prompt 上是 553 tok/s。显存 7.5 GB / 8 GB，上下文 48K（30K token 的 prompt 实测 467 tok/s prefill、24 tok/s decode）。
+prefill 在 2200 token 的 prompt 上是 553 tok/s。显存 7.3 GB / 8 GB，上下文 128K（58K token 的 prompt 实测 335 tok/s prefill、16 tok/s decode；30K 填满时 20.7 tok/s）。
 
 同一台机器上几种跑法的对比：
 
@@ -45,21 +45,22 @@ $HOME/llama-cuda/llama-b13068/llama-server \
   --shard $HOME/models/gguf/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf \
   --alias qwen4-35b --host 0.0.0.0 --port 8081 --api-key local-key \
   -ngl 99 --n-cpu-moe 32 \
-  -c 49152 -t 6 -tb 12 -b 2048 -ub 1024 -np 1 \
-  --moe-cache-mib 1536 --moe-cache-cpu-share 0.95 \
+  -c 131072 -t 6 -tb 12 -b 2048 -ub 1024 -np 1 \
+  -ctk q8_0 -ctv q8_0 -fa on \
+  --moe-cache-mib 256 --moe-cache-cpu-share 0.95 \
   --lazy-mode on --fit off
 ```
 
 | 参数 | 为什么 |
 |---|---|
 | `-ngl 99` | 注意力、shared expert、embedding 放显存 |
-| `--n-cpu-moe 32` | 前 32 层的路由专家留在 CPU。8 GB 最多只能放 8 层专家，32 是逐层试出来的 OOM 临界点。31 和 33 都会明显变慢 |
-| `--moe-cache-mib 1536` | 1.5 GB 显存做热专家缓存，命中的专家不用过 PCIe |
+| `--n-cpu-moe 32` | 前 32 层的路由专家留在 CPU。8 GB 最多只能放 8 层专家，32 是逐层试出来的 OOM 临界点 |
+| `--moe-cache-mib 256` | 256 MB 显存做热专家缓存。128K 上下文下显存很紧，把缓存让给 KV 更划算 |
 | `--moe-cache-cpu-share 0.95` | 没命中时 95% 交给 CPU 算。这一个开关决定了整台机器的速度，原因见下一节 |
 | `-t 6 -tb 12` | 用 6 个物理核。`-t 8` 和 `-t 12` 都更慢，SMT 会抢核 |
 | `-np 1` | 只留一个 slot，省下的 KV 显存给专家缓存，快 2% |
 | `--lazy-mode on` | engram 表按需从盘读，省 10.7 GB 内存，NVMe 够快 |
-| `-c 49152` | 48K。`-np 1` 下开大上下文几乎不花速度，短请求仍是 35 tok/s，只是显存多占一点。真的塞满 30K token 后 decode 会掉到约 24 tok/s |
+| `-c 131072 -ctk q8_0 -ctv q8_0 -fa on` | 128K。KV 压成 q8 后每 1K token 只占约 13 MB。30K 上下文填满时 decode 20.7 tok/s（f16 KV 的 48K 配置是 23.8），58K 填满时 16.2。再往上到 256K 要把 `--n-cpu-moe` 提到 39、batch 缩到 512，prefill 会掉到 175 tok/s，不划算 |
 
 模型用 `unsloth/Qwen4-35B-A3B-GGUF` 的两分片格式。shard2 是 10.7 GB 的 engram 表，
 所有量化档共用同一个文件，换量化只要换 shard1。
