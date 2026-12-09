@@ -14,7 +14,7 @@ and a roofline model follow.
 ## 结果
 
 decode 34–36 tok/s。夜间挂机 6 小时采样 74 次，均值 34.8，区间 28.3–36.9，没有一次失败。
-prefill 在 2200 token 的 prompt 上是 553 tok/s。显存 6.69 GB / 8 GB，上下文 16K。
+prefill 在 2200 token 的 prompt 上是 553 tok/s。显存 7.5 GB / 8 GB，上下文 48K（30K token 的 prompt 实测 467 tok/s prefill、24 tok/s decode）。
 
 同一台机器上几种跑法的对比：
 
@@ -45,7 +45,7 @@ $HOME/llama-cuda/llama-b13068/llama-server \
   --shard $HOME/models/gguf/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf \
   --alias qwen4-35b --host 0.0.0.0 --port 8081 --api-key local-key \
   -ngl 99 --n-cpu-moe 32 \
-  -c 16384 -t 6 -tb 12 -b 2048 -ub 1024 -np 1 \
+  -c 49152 -t 6 -tb 12 -b 2048 -ub 1024 -np 1 \
   --moe-cache-mib 1536 --moe-cache-cpu-share 0.95 \
   --lazy-mode on --fit off
 ```
@@ -59,7 +59,7 @@ $HOME/llama-cuda/llama-b13068/llama-server \
 | `-t 6 -tb 12` | 用 6 个物理核。`-t 8` 和 `-t 12` 都更慢，SMT 会抢核 |
 | `-np 1` | 只留一个 slot，省下的 KV 显存给专家缓存，快 2% |
 | `--lazy-mode on` | engram 表按需从盘读，省 10.7 GB 内存，NVMe 够快 |
-| `-c 16384` | 16K。开到 32K 掉 12%，64K 掉 30% |
+| `-c 49152` | 48K。`-np 1` 下开大上下文几乎不花速度，短请求仍是 35 tok/s，只是显存多占一点。真的塞满 30K token 后 decode 会掉到约 24 tok/s |
 
 模型用 `unsloth/Qwen4-35B-A3B-GGUF` 的两分片格式。shard2 是 10.7 GB 的 engram 表，
 所有量化档共用同一个文件，换量化只要换 shard1。
