@@ -131,7 +131,7 @@ GGUF 头部能逐张量读出每层的字节数，不用加载权重。算下来
 | llama.cpp b13075（带 Pascal MMVQ 优化） | 22.5 vs 22.5，没有差别 |
 | ngram 投机解码 | k-map 持平，k-cache 明显更差 |
 | MTP 投机解码 | 11–20 vs 29，负收益。8 GB 放不下 draft 头 |
-| `-fa on`、`-ctk q8_0` | 没有差别，Pascal 没有 tensor core |
+| `-fa on`（16K 时） | 没有差别，Pascal 没有 tensor core。但 128K 下必须开，量化 KV 依赖它 |
 | `-lm none` | 13–15，明显更差。默认的 mmap 交给页缓存更合适 |
 | `--poll 100` | 和默认一样 |
 | 换 16 核 CPU | 没用，DDR 是硬墙 |
